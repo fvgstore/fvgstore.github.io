@@ -1,8 +1,170 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FVGSTORE — Tes CAPTCHA</title><style>body{background:#170e26;color:#f4eaff;font:16px system-ui;margin:0;padding:20px}main{max-width:480px;margin:auto}button{background:#7637ca;color:white;border:0;border-radius:10px;padding:14px;font:inherit;width:100%;margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#241735;padding:14px;border-radius:10px}#widget{min-height:70px}</style></head><body><main><h2>FVGSTORE — Tes CAPTCHA</h2><p>Tidak mengirim OTP atau data ke Supabase.</p><button id="start">Mulai tes CAPTCHA</button><div id="widget"></div><pre id="log">Halaman siap.</pre><button id="copy">Salin hasil tes</button></main><script>
-const log=document.getElementById('log');const add=m=>{log.textContent+='\n'+m};let started=false,ready=false;
-window.addEventListener('error',e=>add('Error JavaScript: '+e.message));
-window.addEventListener('securitypolicyviolation',e=>add('CSP: '+e.violatedDirective));
-window.captchaReady=function(){if(ready)return;ready=true;add('API Turnstile siap.');try{window.turnstile.render('#widget',{sitekey:'0x4AAAAAAGXfCPYa8siyPgir',theme:'dark',size:'flexible',callback:()=>add('BERHASIL: token diterima (tidak dikirim ke server).'),'error-callback':code=>{add('Error widget: '+code);return true;},'expired-callback':()=>add('Token kedaluwarsa.'),'timeout-callback':()=>add('Verifikasi timeout.')});add('Render widget dipanggil.')}catch(e){add('Render gagal: '+e.message)}};
-document.getElementById('start').onclick=()=>{if(started)return;started=true;add('Hostname: '+location.hostname);add('Memuat script Cloudflare...');const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?onload=captchaReady&render=explicit';s.async=true;s.onload=()=>{add('Script selesai dimuat. API tersedia: '+typeof window.turnstile);if(window.turnstile&&typeof window.turnstile.render==='function')window.captchaReady()};s.onerror=()=>add('GAGAL: browser tidak dapat memuat script.');document.head.appendChild(s);setTimeout(()=>{if(!ready)add('TIMEOUT: API belum siap setelah 20 detik.')},20000)};
-document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(log.textContent);document.getElementById('copy').textContent='Hasil disalin'}catch{add('Salin manual atau kirim screenshot.')}};
-</script></body></html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FVGSTORE - Tes CAPTCHA Server</title>
+<style>
+body {
+  background: #191024;
+  color: #f5eaff;
+  font: 16px system-ui;
+  margin: 0;
+  padding: 24px;
+}
+main {
+  max-width: 600px;
+  margin: auto;
+}
+button {
+  background: #7435c7;
+  color: white;
+  border: 0;
+  border-radius: 12px;
+  padding: 16px;
+  width: 100%;
+  font-size: 17px;
+  margin: 10px 0;
+}
+button:disabled {
+  opacity: .5;
+}
+pre {
+  background: #281b39;
+  padding: 16px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+<main>
+<h2>FVGSTORE - Tes CAPTCHA Server</h2>
+<p>Pengujian validasi CAPTCHA melalui Supabase tanpa mengirim OTP.</p>
+
+<button id="start">Mulai tes CAPTCHA</button>
+
+<div id="captcha"></div>
+
+<pre id="out">Halaman siap.</pre>
+
+<button id="copy">Salin hasil tes</button>
+</main>
+
+<script>
+const sitekey = '0x4AAAAAAGXfCPYa8siyPgir';
+
+const endpoint = 'https://hzzemxlhzvhssqlgdiuz.supabase.co/functions/v1/test-registration-ip';
+
+const out = document.getElementById('out');
+const start = document.getElementById('start');
+
+let widget = null;
+
+function log(message) {
+  out.textContent += '\n' + message;
+}
+
+async function verify(token) {
+  log('Token CAPTCHA diterima.');
+  log('Memvalidasi token ke Supabase...');
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ token }),
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20000)
+    });
+
+    const result = await response.json();
+
+    log('HTTP ' + response.status);
+    log(JSON.stringify(result, null, 2));
+
+    if (response.ok && result.success === true) {
+      log('VALIDASI SERVER BERHASIL');
+    } else {
+      log('VALIDASI SERVER GAGAL');
+    }
+
+  } catch (error) {
+    log('Kesalahan: ' + error.message);
+  } finally {
+    start.disabled = false;
+  }
+}
+
+function renderCaptcha() {
+  try {
+    if (widget !== null) {
+      turnstile.remove(widget);
+    }
+
+    widget = turnstile.render('#captcha', {
+      sitekey: sitekey,
+      theme: 'dark',
+      callback: verify,
+      'error-callback': function () {
+        log('CAPTCHA gagal dimuat.');
+        start.disabled = false;
+      },
+      'expired-callback': function () {
+        log('CAPTCHA kedaluwarsa.');
+        start.disabled = false;
+      }
+    });
+
+    log('Widget CAPTCHA ditampilkan.');
+
+  } catch (error) {
+    log('Kesalahan: ' + error.message);
+    start.disabled = false;
+  }
+}
+
+start.onclick = function () {
+  start.disabled = true;
+
+  out.textContent = 'Hostname: ' + location.hostname;
+
+  log('Memuat Cloudflare Turnstile...');
+
+  if (window.turnstile) {
+    turnstile.ready(renderCaptcha);
+    return;
+  }
+
+  const script = document.createElement('script');
+
+  script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+
+  script.onload = function () {
+    turnstile.ready(renderCaptcha);
+  };
+
+  script.onerror = function () {
+    log('Script Cloudflare gagal dimuat.');
+    script.remove();
+    start.disabled = false;
+  };
+
+  document.head.appendChild(script);
+};
+
+document.getElementById('copy').onclick = async function () {
+  try {
+    await navigator.clipboard.writeText(out.textContent);
+    this.textContent = 'Hasil disalin';
+  } catch {
+    alert('Salin hasil secara manual.');
+  }
+};
+</script>
+</body>
+</html>
