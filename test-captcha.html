@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FVGSTORE - Tes CAPTCHA Server</title>
+<title>FVGSTORE - Tes CAPTCHA V3</title>
 <style>
 body {
   background: #191024;
   color: #f5eaff;
   font: 16px system-ui;
   margin: 0;
-  padding: 24px;
+  padding: 20px;
 }
 main {
   max-width: 600px;
@@ -23,7 +23,7 @@ button {
   border-radius: 12px;
   padding: 16px;
   width: 100%;
-  font-size: 17px;
+  font-size: 16px;
   margin: 10px 0;
 }
 button:disabled {
@@ -40,15 +40,12 @@ pre {
 </head>
 <body>
 <main>
-<h2>FVGSTORE - Tes CAPTCHA Server</h2>
-<p>Pengujian validasi CAPTCHA melalui Supabase tanpa mengirim OTP.</p>
+<h2>FVGSTORE - Tes CAPTCHA V3</h2>
+<p>Validasi CAPTCHA melalui server Supabase tanpa mengirim OTP.</p>
 
 <button id="start">Mulai tes CAPTCHA</button>
-
 <div id="captcha"></div>
-
 <pre id="out">Halaman siap.</pre>
-
 <button id="copy">Salin hasil tes</button>
 </main>
 
@@ -60,15 +57,22 @@ const endpoint = 'https://hzzemxlhzvhssqlgdiuz.supabase.co/functions/v1/test-reg
 const out = document.getElementById('out');
 const start = document.getElementById('start');
 
+let ready = false;
+let requested = false;
 let widget = null;
+let timer = null;
+let verifying = false;
 
 function log(message) {
   out.textContent += '\n' + message;
 }
 
 async function verify(token) {
+  if (verifying) return;
+  verifying = true;
+
   log('Token CAPTCHA diterima.');
-  log('Memvalidasi token ke Supabase...');
+  log('Memvalidasi ke Supabase...');
 
   try {
     const response = await fetch(endpoint, {
@@ -76,31 +80,45 @@ async function verify(token) {
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({token}),
       credentials: 'omit',
       cache: 'no-store',
       signal: AbortSignal.timeout(20000)
     });
 
-    const result = await response.json();
+    const text = await response.text();
 
     log('HTTP ' + response.status);
-    log(JSON.stringify(result, null, 2));
 
-    if (response.ok && result.success === true) {
+    let result;
+
+    try {
+      result = JSON.parse(text);
+      log(JSON.stringify(result, null, 2));
+    } catch {
+      log(text.slice(0, 500));
+    }
+
+    if (response.ok && result?.success === true) {
       log('VALIDASI SERVER BERHASIL');
     } else {
       log('VALIDASI SERVER GAGAL');
     }
 
   } catch (error) {
-    log('Kesalahan: ' + error.message);
+    log('Kesalahan server: ' + error.message);
   } finally {
+    verifying = false;
     start.disabled = false;
   }
 }
 
 function renderCaptcha() {
+  if (!ready || !requested) return;
+
+  requested = false;
+  clearTimeout(timer);
+
   try {
     if (widget !== null) {
       turnstile.remove(widget);
@@ -110,61 +128,83 @@ function renderCaptcha() {
       sitekey: sitekey,
       theme: 'dark',
       callback: verify,
-      'error-callback': function () {
-        log('CAPTCHA gagal dimuat.');
+      'error-callback': function(code) {
+        log('CAPTCHA error: ' + code);
         start.disabled = false;
       },
-      'expired-callback': function () {
+      'expired-callback': function() {
         log('CAPTCHA kedaluwarsa.');
         start.disabled = false;
       }
     });
 
-    log('Widget CAPTCHA ditampilkan.');
+    log('Widget CAPTCHA berhasil dibuat.');
 
   } catch (error) {
-    log('Kesalahan: ' + error.message);
+    log('Render gagal: ' + error.message);
     start.disabled = false;
   }
 }
 
-start.onclick = function () {
+window.captchaReady = function() {
+  ready = true;
+  log('API Cloudflare siap.');
+  renderCaptcha();
+};
+
+window.captchaLoadError = function() {
+  clearTimeout(timer);
+  requested = false;
+  log('Script Cloudflare gagal dimuat.');
+  start.disabled = false;
+};
+
+start.onclick = function() {
   start.disabled = true;
+  requested = true;
 
-  out.textContent = 'Hostname: ' + location.hostname;
+  out.textContent =
+    'Hostname: ' + location.hostname;
 
-  log('Memuat Cloudflare Turnstile...');
+  log('Memulai pengujian CAPTCHA V3.');
 
-  if (window.turnstile) {
-    turnstile.ready(renderCaptcha);
+  if (ready) {
+    log('API Cloudflare sudah siap.');
+    renderCaptcha();
     return;
   }
 
-  const script = document.createElement('script');
+  log('Menunggu API Cloudflare...');
 
-  script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  clearTimeout(timer);
 
-  script.onload = function () {
-    turnstile.ready(renderCaptcha);
-  };
-
-  script.onerror = function () {
-    log('Script Cloudflare gagal dimuat.');
-    script.remove();
+  timer = setTimeout(function() {
+    requested = false;
+    log('TIMEOUT: API Cloudflare belum siap setelah 30 detik.');
+    log('Silakan refresh halaman.');
     start.disabled = false;
-  };
-
-  document.head.appendChild(script);
+  }, 30000);
 };
 
-document.getElementById('copy').onclick = async function () {
+document.getElementById('copy').onclick =
+async function() {
   try {
-    await navigator.clipboard.writeText(out.textContent);
+    await navigator.clipboard.writeText(
+      out.textContent
+    );
     this.textContent = 'Hasil disalin';
   } catch {
     alert('Salin hasil secara manual.');
   }
 };
 </script>
+
+<script
+src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=captchaReady&render=explicit"
+async
+defer
+onerror="captchaLoadError()">
+</script>
+
 </body>
 </html>
