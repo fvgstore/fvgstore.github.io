@@ -119,7 +119,7 @@ body.account-active .panel:before,body.account-active .hero,body.account-active 
   </div>
 <div id="accountTopupPage" class="account-page" hidden><button class="account-back" type="button" id="topupBack"><span>↶</span><i></i>Top Up Saldo</button><div class="balance-area"><h2>Total Saldo</h2><div class="balance-line"><span class="gem">◇</span><span id="topupBalance">Memuat...</span></div></div><label for="topupAmount">Masukan Nominal Top Up</label><input id="topupAmount" type="number" min="1" step="1" placeholder="Rp 50.000"><div id="quickAmounts" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0"></div><section class="account-section"><h3>Metode Pembayaran</h3><p>Belum ada metode pembayaran tersedia.</p></section><button class="primary" disabled>Lanjutkan Pembayaran</button></div><div id="accountHistoryPage" class="account-page" hidden><button class="account-back" type="button" id="historyBack"><span>↶</span><i></i>Riwayat Transaksi</button><div style="display:flex;gap:5px;flex-wrap:wrap" id="historyFilters"><button data-filter="all">Semua</button><button data-filter="in">Saldo Masuk</button><button data-filter="out">Saldo Keluar</button></div><div id="historyRows" aria-live="polite"></div><button class="secondary" id="historyRefresh">Segarkan</button></div></div><div aria-live="polite" id="status" role="status"></div></section><div class="foot">© FVGSTORE</div></main><script>
 'use strict';
-const URL='https://hzzemxlhzvhssqlgdiuz.supabase.co';
+const FVG_SUPABASE_URL='https://hzzemxlhzvhssqlgdiuz.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_IYZIoaFw9sMaNrF-fTSEzw_aH7awn-I';
 const SESSION_STORAGE='fvgstore_customer_session_v1';
 const $=id=>document.getElementById(id);
@@ -169,7 +169,7 @@ function loadRegistrationCaptcha(){
     script.onerror=()=>{script.remove();registrationScript=null;if(captchaPending)captchaError('Browser gagal memuat script Cloudflare. Silakan coba lagi.');};
     document.head.appendChild(script);
   }
-  captchaTimer=setTimeout(()=>{if(captchaPending&&generation===captchaGeneration&&widgetId===null){if(registrationScript){registrationScript.remove();registrationScript=null;}captchaError('API Cloudflare belum siap. Silakan coba lagi.');}},20000);
+  captchaTimer=setTimeout(()=>{if(captchaPending&&generation===captchaGeneration&&widgetId===null){if(registrationScript){registrationScript.remove();registrationScript=null;}captchaError('API Cloudflare belum siap (V6; API: '+typeof window.turnstile+'). Silakan coba lagi.');}},20000);
 }
 $('cancelRegistrationCaptcha').onclick=()=>{resetCaptcha();$('otpFeedback').hidden=true;};
 setInterval(refreshSend,1000);
@@ -223,7 +223,7 @@ $('otpCode').addEventListener('input',()=>{
 });
 async function otpFunction(name,payload){
   const k=key();if(!k)throw Error('Pengaturan Supabase belum tersedia.');
-  const response=await fetch(URL+'/functions/v1/'+name,{method:'POST',headers:{'Content-Type':'application/json',apikey:k},body:JSON.stringify(payload)});
+  const response=await fetch(FVG_SUPABASE_URL+'/functions/v1/'+name,{method:'POST',headers:{'Content-Type':'application/json',apikey:k},body:JSON.stringify(payload)});
   const result=await response.json().catch(()=>({}));
   if(!response.ok||result.success===false)throw Error(result.message||result.error||'Layanan OTP WhatsApp belum tersedia. Hubungi admin FVGSTORE.');
   return result;
@@ -269,7 +269,7 @@ async function verifyOtp(){
 async function request(path,body,token){
   const k=key();
   if(!k)throw Error('Konfigurasi Supabase belum tersedia.');
-  const r=await fetch(URL+'/auth/v1/'+path,{
+  const r=await fetch(FVG_SUPABASE_URL+'/auth/v1/'+path,{
     method:'POST',
     headers:{'Content-Type':'application/json',apikey:k,...(token?{Authorization:'Bearer '+token}:{})},
     body:JSON.stringify(body)
@@ -302,7 +302,7 @@ async function checkOwnerAccess(data){
   const link=$('ownerDashboardLink');if(!link)return;link.style.display='none';
   const userId=data?.user?.id, token=data?.access_token;if(!userId||!token)return;
   try{
-    const r=await fetch(URL+'/rest/v1/fvg_staff?select=role,is_active&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{headers:{apikey:key(),Authorization:'Bearer '+token}});
+    const r=await fetch(FVG_SUPABASE_URL+'/rest/v1/fvg_staff?select=role,is_active&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{headers:{apikey:key(),Authorization:'Bearer '+token}});
     if(!r.ok)return;
     const rows=await r.json();
     if(Array.isArray(rows)&&rows[0]?.role==='owner'&&rows[0]?.is_active===true){
@@ -323,7 +323,7 @@ async function loadAccountId(data){
   try{
     let token=data.access_token;
     if(!token)throw Error('Sesi login tidak memiliki token akses. Silakan masuk kembali.');
-    let response=await fetch(URL+'/rest/v1/fvg_account_ids?select=account_id&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{
+    let response=await fetch(FVG_SUPABASE_URL+'/rest/v1/fvg_account_ids?select=account_id&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{
       headers:{apikey:key(),Authorization:'Bearer '+token,Accept:'application/json'}
     });
     if(response.status===401&&data.refresh_token){
@@ -332,7 +332,7 @@ async function loadAccountId(data){
       const updated={...data,...refreshed,user:refreshed.user||data.user};
       localStorage.setItem(SESSION_STORAGE,JSON.stringify(updated));
       token=updated.access_token;
-      response=await fetch(URL+'/rest/v1/fvg_account_ids?select=account_id&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{
+      response=await fetch(FVG_SUPABASE_URL+'/rest/v1/fvg_account_ids?select=account_id&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',{
         headers:{apikey:key(),Authorization:'Bearer '+token,Accept:'application/json'}
       });
     }
@@ -361,7 +361,7 @@ $('copyAccountId').onclick=async()=>{
 };
 let historyFilter='all', historyData=[];
 const idr=n=>Number(n).toLocaleString('id-ID')+' IDR';
-async function walletRead(table,query){const s=JSON.parse(localStorage.getItem(SESSION_STORAGE)||'null');if(!s?.user?.id||!s.access_token)throw Error('Silakan masuk kembali');const r=await fetch(URL+'/rest/v1/'+table+'?user_id=eq.'+encodeURIComponent(s.user.id)+'&'+query,{headers:{apikey:key(),Authorization:'Bearer '+s.access_token}});const rows=await r.json();if(!r.ok)throw Error(rows.message||'Gagal membaca data');if(JSON.parse(localStorage.getItem(SESSION_STORAGE)||'null')?.user?.id!==s.user.id)throw Error('Sesi berubah');return rows;}
+async function walletRead(table,query){const s=JSON.parse(localStorage.getItem(SESSION_STORAGE)||'null');if(!s?.user?.id||!s.access_token)throw Error('Silakan masuk kembali');const r=await fetch(FVG_SUPABASE_URL+'/rest/v1/'+table+'?user_id=eq.'+encodeURIComponent(s.user.id)+'&'+query,{headers:{apikey:key(),Authorization:'Bearer '+s.access_token}});const rows=await r.json();if(!r.ok)throw Error(rows.message||'Gagal membaca data');if(JSON.parse(localStorage.getItem(SESSION_STORAGE)||'null')?.user?.id!==s.user.id)throw Error('Sesi berubah');return rows;}
 async function loadWallet(){for(const id of ['accountBalance','topupBalance'])$(id).textContent='Memuat...';try{const rows=await walletRead('fvg_wallets','select=balance&limit=1');if(!rows.length)throw Error('Wallet belum tersedia');for(const id of ['accountBalance','topupBalance'])$(id).textContent=idr(rows[0].balance);}catch(e){for(const id of ['accountBalance','topupBalance'])$(id).textContent='Tidak tersedia';}}
 function renderHistory(){const el=$('historyRows');el.replaceChildren();for(const x of historyData){const delta=Number(x.balance_after)-Number(x.balance_before);if(historyFilter==='in'&&delta<=0||historyFilter==='out'&&delta>=0)continue;const item=document.createElement('section');item.className='account-section';const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:8px';const name=document.createElement('strong');name.textContent=x.description||(delta>0?'Saldo Masuk':'Saldo Keluar');const amount=document.createElement('strong');amount.style.color=delta>=0?'#4ade80':'#ff879c';amount.textContent=(delta>0?'+':'')+idr(delta);row.append(name,amount);const date=document.createElement('p');date.textContent=new Date(x.created_at).toLocaleString('id-ID');item.append(row,date);el.append(item);}if(!el.children.length)el.textContent='Belum ada transaksi';}
 async function loadHistory(){historyData=[];$('historyRows').textContent='Memuat...';try{historyData=await walletRead('fvg_transactions','select=description,balance_before,balance_after,created_at&order=created_at.desc&limit=100');renderHistory();}catch(e){$('historyRows').textContent='Gagal memuat: '+e.message;}}
@@ -408,7 +408,7 @@ $('googleLogin').onclick=()=>{
   if(mode==='signup'&&!$('agreeTerms').checked){status('Centang persetujuan Syarat & Ketentuan sebelum mendaftar.');return;}
   if(!key()){status('Konfigurasi Supabase belum tersedia.');return}
   const redirect=location.origin+location.pathname;
-  location.assign(URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect));
+  location.assign(FVG_SUPABASE_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect));
 };
 async function handleGoogleCallback(){
   const h=new URLSearchParams(location.hash.replace(/^#/,''));
@@ -420,7 +420,7 @@ async function handleGoogleCallback(){
   try{
     const k=key();
     if(!k)throw Error('Publishable Key Supabase tidak ditemukan setelah kembali dari Google.');
-    const r=await fetch(URL+'/auth/v1/user',{headers:{apikey:k,Authorization:'Bearer '+access_token}});
+    const r=await fetch(FVG_SUPABASE_URL+'/auth/v1/user',{headers:{apikey:k,Authorization:'Bearer '+access_token}});
     const user=await r.json();
     if(!r.ok)throw Error(user.message||'Gagal mengambil akun Google.');
     const d={access_token,refresh_token,user,token_type:'bearer',expires_in:Number(h.get('expires_in')||3600)};
